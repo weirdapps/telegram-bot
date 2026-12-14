@@ -102,7 +102,7 @@ function need(env: NodeJS.ProcessEnv, name: string): string {
   return value;
 }
 
-function readNeeded(path: string | URL, variable: string, what: string): string {
+export function readNeeded(path: string | URL, variable: string, what: string): string {
   let text: string;
   try {
     text = readFileSync(path, 'utf8').trim();

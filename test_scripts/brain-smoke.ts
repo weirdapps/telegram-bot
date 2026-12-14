@@ -6,10 +6,12 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { deleteSession, getSessionInfo, query } from '@anthropic-ai/claude-agent-sdk';
 import { BrainApp, type BrainOutput } from '../bridge/src/brain/brainApp.js';
+import { llmEnv } from '../bridge/src/brain/llmBackend.js';
 import { buildBrainOptions, loadBrainProfile } from '../bridge/src/brain/profile.js';
 import { SubjectStore } from '../bridge/src/brain/subjects.js';
 
-const profile = loadBrainProfile();
+const env = llmEnv(process.env);
+const profile = loadBrainProfile(env);
 // As startBrain does: the SDK spawns the CLI in this directory without checking it exists.
 mkdirSync(profile.cwd, { recursive: true, mode: 0o700 });
 let started = 0;
@@ -38,7 +40,8 @@ const app = new BrainApp({
   turn: {
     query,
     sessionExists: async (id) => (await getSessionInfo(id, { dir: profile.cwd })) !== undefined,
-    buildOptions: (plan, abort) => buildBrainOptions(profile, plan, abort),
+    buildOptions: (plan, abort) => buildBrainOptions(profile, plan, abort, env),
+    env,
     warn: (message, data) => console.warn('[warn]', message, data ?? ''),
   },
   deleteSession: (id) => deleteSession(id, { dir: profile.cwd }),

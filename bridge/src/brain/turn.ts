@@ -5,7 +5,7 @@
 // brain MCP is not connected; retry once in a fresh session on silence, on a
 // missing session, or on a likely policy refusal: a silent one, or a short
 // answer naming Anthropic's usage policy (then on the fallback model, in its
-// own region).
+// own region; the seat has no other tier, so there on the same model).
 
 import { randomUUID } from 'node:crypto';
 import type {
@@ -17,6 +17,7 @@ import type {
   SDKSystemMessage,
 } from '@anthropic-ai/claude-agent-sdk';
 import { fallbackTier, isLikelyPolicyRefusal } from '../claudeFallback.js';
+import { onSeat } from './llmBackend.js';
 import { BRAIN_ALLOWED_TOOLS, BRAIN_SERVER, type TurnPlan } from './profile.js';
 import { cut, rebuildSeed, type Subject } from './subjects.js';
 
@@ -336,8 +337,11 @@ export async function runBrainTurn(input: TurnInput, deps: TurnDeps): Promise<Tu
       deps.warn('the stored session could not be resumed; rebuilding it from the subject log');
       second = fresh(false);
     } else if (isRefusal(r)) {
-      deps.warn('likely policy refusal; retrying once on the fallback model');
-      second = fresh(true);
+      const seat = onSeat(deps.env);
+      deps.warn(
+        `likely policy refusal; retrying once ${seat ? 'in a fresh session' : 'on the fallback model'}`,
+      );
+      second = fresh(!seat);
     } else {
       return outcome(run, first);
     }

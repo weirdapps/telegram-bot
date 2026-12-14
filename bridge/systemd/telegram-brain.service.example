@@ -23,6 +23,9 @@ Environment=CLAUDE_CONFIG_DIR=%h/.telegram-brain/claude
 # dotenv reads this file instead of the repo's .env, so the general bridge's
 # settings never fill gaps in the brain's.
 Environment=DOTENV_CONFIG_PATH=%h/.config/telegram-brain/env
+# Optional: a Claude subscription instead of Vertex (bridge/README.md, "Brain profile").
+# Environment=BRAIN_LLM_BACKEND=seat
+# Environment=BRAIN_SEAT_TOKEN_FILE=%h/.config/anthropic/team-seat-token
 ExecStart=/bin/bash -c 'source <vertex-env-file> && export PATH="<node-bin-dir>:$PATH" && export ANTHROPIC_MODEL=claude-opus-5-5[1m] CLOUD_ML_REGION=eu && cd %h/SourceCode/telegram-bot && exec npm run bridge'
 Restart=always
 RestartSec=10
