@@ -225,6 +225,32 @@ own unit from `bridge/systemd/telegram-brain.service.example`, which points
 dotenv at the brain env file (`DOTENV_CONFIG_PATH`) so the repo's `.env` never
 fills its gaps.
 
+### Claude subscription instead of Vertex
+
+`BRAIN_LLM_BACKEND=seat` moves the brain's model calls from Vertex to a Claude
+subscription. Unset, empty or any other value keeps Vertex, unchanged.
+
+| Variable                | Purpose                                                                                                                |
+| ----------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| `BRAIN_LLM_BACKEND`     | `seat` for the subscription; anything else is Vertex.                                                                  |
+| `BRAIN_SEAT_TOKEN_FILE` | The token made by `claude setup-token`, one line, mode 600; default `~/.config/anthropic/team-seat-token`.             |
+| `BRAIN_SEAT_MODEL`      | The model on the subscription; default `claude-sonnet-5-5`. Not a Vertex id with `[1m]`; `ANTHROPIC_MODEL` is ignored. |
+
+The Vertex variables may stay in the unit: `bridge/src/brain/llmBackend.ts` takes them
+out of the environment of the Claude process, and so out of the stdio MCP servers it
+starts. A token file that is missing, empty or unreadable stops the start with an error
+naming the file. The file is read once, so restart the bot after replacing it. A refusal
+is retried once on the same model, as there is no fallback tier.
+
+The `brain bot listening` log line then carries `"backend":"seat"`. To see what answered,
+count the message ids in the transcripts written since the restart: Vertex ids start with
+`msg_vrtx_`.
+
+```bash
+find ~/.telegram-brain/claude/projects -name '*.jsonl' -mmin -10 \
+  -exec grep -ohE '"id":"msg_(vrtx_)?' {} + | sort | uniq -c
+```
+
 ## Security posture
 
 By default the bridge runs the SDK in `bypassPermissions` mode (matches your

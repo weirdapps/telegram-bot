@@ -17,6 +17,7 @@ import { createTtsClient, synthesize } from '../tts/google.js';
 import type { VoiceBridgeConfig } from '../voiceBridgeConfig.js';
 import { BrainApp, type BrainLog } from './brainApp.js';
 import { BRAIN_COMMANDS } from './commands.js';
+import { llmEnv, onSeat } from './llmBackend.js';
 import { buildBrainOptions, loadBrainProfile } from './profile.js';
 import { SubjectStore } from './subjects.js';
 
@@ -88,7 +89,7 @@ export async function startBrain(o: {
   voiceCfg: VoiceBridgeConfig;
   env?: NodeJS.ProcessEnv;
 }): Promise<void> {
-  const env = o.env ?? process.env;
+  const env = llmEnv(o.env ?? process.env);
   const profile = loadBrainProfile(env);
   const token = env.TELEGRAM_BOT_TOKEN?.trim();
   if (!token) throw new Error('TELEGRAM_BOT_TOKEN is required for the brain profile');
@@ -126,6 +127,7 @@ export async function startBrain(o: {
       sessionExists: async (id) => (await getSessionInfo(id, { dir: profile.cwd })) !== undefined,
       buildOptions: (plan, abort) => buildBrainOptions(profile, plan, abort, env),
       warn: (message, data) => log.warn(data ?? {}, message),
+      env,
     },
     deleteSession: (id) => deleteSession(id, { dir: profile.cwd }),
     discard: (path) => fs.unlink(path).catch(() => undefined),
@@ -158,7 +160,12 @@ export async function startBrain(o: {
   await channel.start();
   await channel.setCommands(BRAIN_COMMANDS).catch(guard('setMyCommands'));
   log.info(
-    { statePath: profile.statePath, mcp: profile.brainMcpUrl, model: profile.model },
+    {
+      statePath: profile.statePath,
+      mcp: profile.brainMcpUrl,
+      model: profile.model,
+      ...(onSeat(env) ? { backend: 'seat' } : {}),
+    },
     'brain bot listening',
   );
 

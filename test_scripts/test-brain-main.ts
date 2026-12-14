@@ -27,6 +27,21 @@ describe('startBrain', () => {
     ).rejects.toBeInstanceOf(BrainProfileError);
   });
 
+  it('refuses to start on the seat without its token file, whatever Vertex settings are there', async () => {
+    const absent = join(tmpdir(), 'brain-no-such-seat-file');
+    await expect(
+      startBrain({
+        logger: createLogger('silent'),
+        voiceCfg,
+        env: {
+          BRAIN_LLM_BACKEND: 'seat',
+          BRAIN_SEAT_TOKEN_FILE: absent,
+          CLAUDE_CODE_USE_VERTEX: '1',
+        },
+      }),
+    ).rejects.toThrow(absent);
+  });
+
   it('creates the state dir and the SDK working directory, owner-only', async () => {
     const dir = await fs.mkdtemp(join(tmpdir(), 'brain-main-'));
     try {

@@ -237,6 +237,22 @@ describe('runBrainTurn', () => {
     expect(out).toMatchObject({ text: 'Here it is.', usedFallback: true });
   });
 
+  it('on the seat, retries a refusal once in a fresh session, with no Vertex model or region', async () => {
+    const q = scriptedQuery(
+      answer("That violates Anthropic's usage policies.", 'id-1'),
+      answer('Here it is.', 'id-2'),
+    );
+    const deps = turnDeps(q.fn, {
+      env: { BRAIN_LLM_BACKEND: 'seat', VERTEX_MODEL_FALLBACK: 'fallback-model' },
+    });
+    const out = await runBrainTurn({ prompt: 'q', subject: undefined, abort: live() }, deps);
+    expect(q.calls).toHaveLength(2);
+    expect(q.calls[1]?.options.model).toBeUndefined();
+    expect(q.calls[1]?.options.env).toBeUndefined();
+    expect(out).toMatchObject({ text: 'Here it is.', usedFallback: false, sessionId: 'id-2' });
+    expect(deps.warnings).toEqual(['likely policy refusal; retrying once in a fresh session']);
+  });
+
   it('returns the streamed text when the step limit is hit', async () => {
     const q = scriptedQuery([
       init(),
