@@ -150,8 +150,34 @@ function textQuestion(m: ChannelMessage, text: string): Question {
 }
 
 /** The text the model receives: the question, plus a voice note and a reply quote when present. */
-export function promptFor(q: Question, voiceMode: VoiceMode): string {
+const OWNER_TZ = 'Europe/Athens';
+
+/**
+ * The owner's clock. The model knows the date but not the hour or Athens's offset, and the
+ * brain's tools give times in UTC, so without it the model guesses the offset (and was an
+ * hour out in winter). In the question, not the system prompt, which stays cacheable.
+ */
+export function clockNote(now: Date): string {
+  const when = new Intl.DateTimeFormat('en-GB', {
+    timeZone: OWNER_TZ,
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  }).format(now);
+  const gmt = new Intl.DateTimeFormat('en-GB', { timeZone: OWNER_TZ, timeZoneName: 'longOffset' })
+    .formatToParts(now)
+    .find((part) => part.type === 'timeZoneName')?.value;
+  const offset = gmt && gmt !== 'GMT' ? gmt.replace('GMT', 'UTC') : 'UTC+00:00';
+  return `[Now: ${when}, Athens time (${offset}). Tool times that end in Z are UTC: give them in Athens time, ${offset}.]`;
+}
+
+export function promptFor(q: Question, voiceMode: VoiceMode, now?: Date): string {
   const parts: string[] = [];
+  if (now) parts.push(clockNote(now));
   if (q.modality === 'voice' && voiceMode !== 'off') {
     parts.push(
       `[This question arrived as a voice note in ${q.language ?? 'an unknown language'}; the answer will also be read aloud. Keep it short and conversational, without markdown.]`,
@@ -501,7 +527,7 @@ export class BrainApp {
       const voiceMode = await this.d.store.voiceMode();
       const notice = subject ? idleNotice(subject, this.now()) : null;
       const outcome = await runBrainTurn(
-        { prompt: promptFor(q, voiceMode), subject, abort: abort.signal },
+        { prompt: promptFor(q, voiceMode, this.now()), subject, abort: abort.signal },
         {
           ...this.d.turn,
           buildOptions: (plan, ctl) => {
