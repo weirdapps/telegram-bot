@@ -7,6 +7,7 @@ import {
   BrainApp,
   NEW_SUBJECT_BUTTON,
   TRANSCRIBE_WAIT_MS,
+  clockNote,
   promptFor,
   type BrainAppDeps,
   type BrainOutput,
@@ -137,6 +138,8 @@ type Heard = Awaited<ReturnType<BrainAppDeps['transcribe']>>;
 const heard = (text: string): Heard => ({ text, language: 'en-US' });
 /** The question text at the end of a prompt, after any voice or reply notes. */
 const questionOf = (prompt: string) => prompt.split('\n\n').pop();
+// Every turn opens with the owner's clock; these tests are about what follows it.
+const withoutClock = (prompt: string | undefined) => prompt?.replace(/^\[Now: [^\]]*\]\n\n/, '');
 type LogFn = (obj: Record<string, unknown>, msg: string) => void;
 
 describe('BrainApp', () => {
@@ -389,7 +392,8 @@ describe('BrainApp', () => {
     });
     a.onStop({ chatId: '500', draftId: out.draftId(0) }); // a late second tap stops nothing
     await a.onText(message('just the last week'));
-    expect(q.calls[1]).toMatchObject({ prompt: 'just the last week', options: { resume: 'id-1' } });
+    expect(q.calls[1]).toMatchObject({ options: { resume: 'id-1' } });
+    expect(withoutClock(q.calls[1]?.prompt)).toBe('just the last week');
     expect(out.last().text).toBe('Last week: two replies.');
   });
 
@@ -515,7 +519,9 @@ describe('BrainApp', () => {
   it('quotes the replied-to message in the prompt', async () => {
     const { a, q } = app(answer('ok', 'id-1'));
     await a.onText(message('what does this mean?', { replyToText: 'An earlier answer' }));
-    expect(q.calls[0]?.prompt).toBe('[Replying to: «An earlier answer»]\n\nwhat does this mean?');
+    expect(withoutClock(q.calls[0]?.prompt)).toBe(
+      '[Replying to: «An earlier answer»]\n\nwhat does this mean?',
+    );
   });
 
   it('ignores strangers and group chats', async () => {
@@ -624,7 +630,7 @@ describe('BrainApp', () => {
     await a.onText(message('/new what about the budget?'));
     expect(deleteSession).toHaveBeenCalledWith('id-1');
     expect(q.calls).toHaveLength(2);
-    expect(q.calls[1]?.prompt).toBe('what about the budget?');
+    expect(withoutClock(q.calls[1]?.prompt)).toBe('what about the budget?');
     expect(q.calls[1]?.options.resume).toBeUndefined();
     expect(out.sent.map((s) => s.text)).toEqual([
       'Alice.',
@@ -709,7 +715,11 @@ describe('BrainApp', () => {
     );
     await a.onText(message('Old question'));
     await Promise.all([a.onText(message('/new What about X?')), a.onText(message('And Y?'))]);
-    expect(q.calls.map((c) => c.prompt)).toEqual(['Old question', 'What about X?', 'And Y?']);
+    expect(q.calls.map((c) => withoutClock(c.prompt))).toEqual([
+      'Old question',
+      'What about X?',
+      'And Y?',
+    ]);
     expect(out.sent.map((s) => s.text)).toEqual([
       'old',
       'Closed: «Old question», 1 question.',
@@ -900,7 +910,7 @@ describe('BrainApp', () => {
     ]);
     expect(log.warn).toHaveBeenCalledWith({ chatId: '500' }, expect.any(String));
     await Promise.all([voice, text]);
-    expect(q.calls.map((c) => c.prompt)).toEqual(['typed question']);
+    expect(q.calls.map((c) => withoutClock(c.prompt))).toEqual(['typed question']);
     expect(out.last().text).toBe('typed answer');
   });
 
@@ -913,7 +923,26 @@ describe('BrainApp', () => {
   });
 });
 
+describe('clockNote', () => {
+  it('gives Athens time and its winter offset, so a UTC tool time converts by +2', () => {
+    expect(clockNote(new Date('2026-12-24T18:56:00Z'))).toBe(
+      '[Now: Thursday, 24 December 2026 at 20:56, Athens time (UTC+02:00). Tool times that end in Z are UTC: give them in Athens time, UTC+02:00.]',
+    );
+  });
+
+  it('follows summer time to +3', () => {
+    expect(clockNote(new Date('2026-07-01T09:00:00Z'))).toContain('12:00, Athens time (UTC+03:00)');
+  });
+});
+
 describe('promptFor', () => {
+  it('puts the clock first when given one', () => {
+    const now = new Date('2026-12-24T18:56:00Z');
+    expect(promptFor({ chatId: '1', text: 'q', modality: 'text' }, 'mirror', now)).toBe(
+      `${clockNote(now)}\n\nq`,
+    );
+  });
+
   it('adds no notes to a plain text question', () => {
     expect(promptFor({ chatId: '1', text: 'q', modality: 'text' }, 'mirror')).toBe('q');
   });
